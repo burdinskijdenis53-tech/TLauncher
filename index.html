@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>TLauncher + Майнкрафт</title>
+<!-- ПОДКЛЮЧАЕМ PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a1a1a">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TLauncher">
+
+<style>
+  /* ===== ОБЩИЕ СТИЛИ ===== */
+  body { margin: 0; padding: 0; background: #1e1e1e; color: white; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; user-select: none; touch-action: none; }
+  
+  /* Окна лаунчера */
+  .window { background: #2d2d2d; width: 90%; max-width: 600px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); overflow: hidden; border: 1px solid #444; display: none; flex-direction: column; z-index: 10; }
+  .window.active { display: flex; }
+  .title-bar { background: #1a1a1a; padding: 10px 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #111; }
+  .title-bar span { color: #ff8c00; font-weight: bold; }
+  .title-bar .controls span { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-left: 5px; cursor: pointer; }
+  .red { background: #ff5f56; } .yellow { background: #ffbd2e; } .green { background: #27c93f; }
+
+  /* Экран 1: Кликер */
+  #clicker-screen { padding: 30px; text-align: center; }
+  #clicker-screen h1 { color: #ff8c00; margin-top: 0;}
+  .progress-bar { width: 100%; height: 20px; background: #111; border-radius: 10px; margin: 20px 0; overflow: hidden; border: 1px solid #444;}
+  .progress-fill { height: 100%; width: 0%; background: #27c93f; transition: width 0.1s; }
+  .ui-btn { background: #ff8c00; color: #000; border: none; padding: 12px 24px; font-size: 16px; font-weight: bold; border-radius: 5px; cursor: pointer; transition: 0.2s; }
+  .ui-btn:hover { background: #ffa333; }
+
+  /* Экран 2: Лаунчер */
+  #launcher-screen { padding: 20px; display: flex; gap: 20px; }
+  .sidebar { width: 150px; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #444; padding-right: 20px; }
+  .sidebar-btn { background: transparent; border: none; color: #ccc; text-align: left; padding: 10px; border-radius: 5px; cursor: pointer; font-weight: normal;}
+  .sidebar-btn.active { background: #ff8c00; color: black; font-weight: bold; }
+  .main-content { flex: 1; }
+  .main-content h2 { margin-top: 0; color: #ff8c00; }
+  .input-group { margin-bottom: 15px; }
+  .input-group label { display: block; margin-bottom: 5px; color: #aaa; font-size: 14px; }
+  .input-group input, .input-group select { width: 100%; padding: 10px; background: #111; border: 1px solid #555; color: white; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
+  .play-btn { width: 100%; background: #27c93f; color: black; margin-top: 10px; font-size: 18px; padding: 15px; }
+  .play-btn:hover { background: #32e04c; }
+
+  /* Экран 3: Консоль */
+  #hacker-window { background: black; border-color: #333; }
+  #hacker-screen { padding: 20px; font-family: monospace; color: #27c93f; height: 300px; overflow-y: auto; }
+  #hacker-screen p { margin: 5px 0; }
+  .error { color: #ff5f56; }
+  .warning { color: #ffbd2e; }
+
+  /* ===== СТИЛИ ДЛЯ ИГРЫ ===== */
+  #game-container { display: none; width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; z-index: 100; background: #87CEEB; }
+  #gameCanvas { display: block; width: 100%; height: 100%; }
+  
+  #controls { position: fixed; bottom: 15px; left: 0; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; box-sizing: border-box; pointer-events: none; z-index: 101; }
+  .dpad { display: flex; gap: 15px; pointer-events: auto; }
+  .game-btn { background: rgba(255,255,255,0.7); border: 2px solid rgba(0,0,0,0.3); border-radius: 12px; width: 65px; height: 65px; font-size: 28px; font-weight: bold; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #333; }
+  .game-btn:active { background: rgba(255,255,255,0.9); transform: scale(0.95); }
+  .action-btns { display: flex; gap: 15px; pointer-events: auto; }
+  
+  #inventory { position: fixed; top: 15px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.5); border-radius: 10px; display: flex; padding: 5px; gap: 5px; pointer-events: auto; z-index: 101; }
+  .slot { width: 50px; height: 50px; background: rgba(255,255,255,0.2); border: 2px solid transparent; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 22px; color: white; cursor: pointer; position: relative; }
+  .slot.active { border-color: #fff; background: rgba(255,255,255,0.4); }
+  .slot .count { position: absolute; bottom: 2px; right: 4px; font-size: 14px; font-weight: bold; text-shadow: 1px 1px 0 #000; }
+
+  /* Кнопка установки */
+  #pwa-install { position: fixed; top: 15px; right: 15px; z-index: 200; display: none; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+</style>
+</head>
+<body>
+
+<!-- Кнопка установки -->
+<button id="pwa-install" class="ui-btn" onclick="installPWA()">📲 Установить</button>
+
+<!-- ЭКРАН 1: ЗАГРУЗКА -->
+<div class="window active" id="clicker-screen">
+  <h1>Загрузка TLauncher...</h1>
+  <p>Файлы игры скачиваются очень медленно. Помоги процессу!</p>
+  <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+  <button class="ui-btn" onclick="download()">Скачать файлы (+5%)</button>
+</div>
+
+<!-- ЭКРАН 2: ЛАУНЧЕР -->
+<div class="window" id="launcher-window">
+  <div class="title-bar">
+    <span>TLauncher (Симулятор)</span>
+    <div class="controls"><span class="red"></span><span class="yellow"></span><span class="green"></span></div>
+  </div>
+  <div id="launcher-screen">
+    <div class="sidebar">
+      <button class="sidebar-btn active">🏠 Главная</button>
+      <button class="sidebar-btn" onclick="alert('Сервера скоро появятся!')">🌍 Сервера</button>
+    </div>
+    <div class="main-content">
+      <h2>Играть</h2>
+      <div class="input-group">
+        <label>Никнейм:</label>
+        <input type="text" id="nickname" placeholder="Steve" maxlength="16">
+      </div>
+      <div class="input-group">
+        <label>Версия игры:</label>
+        <select id="version"><option value="1.20.1">1.20.1 (Последняя)</option></select>
+      </div>
+      <button class="ui-btn play-btn" onclick="startConsole()">▶ Играть</button>
+    </div>
+  </div>
+</div>
+
+<!-- ЭКРАН 3: КОНСОЛЬ -->
+<div class="window" id="hacker-window">
+  <div class="title-bar">
+    <span>console.exe</span>
+    <div class="controls"><span class="red" id="red-btn"></span></div>
+  </div>
+  <div id="hacker-screen"></div>
+</div>
+
+<!-- ЭКРАН 4: ИГРА -->
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+  
+  <div id="inventory">
+    <div class="slot active" data-block="1">🟫<span class="count" id="cnt-1">0</span></div>
+    <div class="slot" data-block="2">🟩<span class="count" id="cnt-2">0</span></div>
+    <div class="slot" data-block="3">⬜<span class="count" id="cnt-3">0</span></div>
+    <div class="slot" data-block="4">🟫<span class="count" id="cnt-4">0</span></div>
+  </div>
+
+  <div id="controls">
+    <div class="dpad">
+      <div class="game-btn" id="btn-left">◀</div>
+      <div class="game-btn" id="btn-right">▶</div>
+    </div>
+    <div class="action-btns">
+      <div class="game-btn" id="btn-mine" style="background:#ffcc00;">⛏️</div>
+      <div class="game-btn" id="btn-jump">⬆️</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ===== ЛОГИКА PWA (УСТАНОВКА) ===== */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(()=>{});
+    });
+  }
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = document.getElementById('pwa-install');
+    if (btn) btn.style.display = 'block';
+  });
+  function installPWA(){
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.finally(() => {
+      deferredPrompt = null;
+      document.getElementById('pwa-install').style.display = 'none';
+    });
+  }
+  window.addEventListener('appinstalled', () => {
+    document.getElementById('pwa-install').style.display = 'none';
+  });
+
+  /* ===== ЛОГИКА ЛАУНЧЕРА ===== */
+  let progress = 0;
+  const progressBar = document.getElementById('progress');
+
+  function download() {
+    if (progress >= 100) return;
+    progress += 8 + Math.floor(Math.random() * 7);
+    if (progress > 100) progress = 100;
+    progressBar.style.width = progress + '%';
+    
+    if (progress === 100) {
+      setTimeout(() => {
+        document.getElementById('clicker-screen').classList.remove('active');
+        document.getElementById('launcher-window').classList.add('active');
+      }, 300);
+    }
+  }
+
+  function startConsole() {
+    document.getElementById('launcher-window').classList.remove('active');
+    document.getElementById('hacker-window').classList.add('active');
+    
+    const consoleBox = document.getElementById('hacker-screen');
+    const nick = document.getElementById('nickname').value || 'Player';
+    consoleBox.innerHTML = '';
+    
+    const logs = [
+      "Запуск Java...",
+      `Вход в аккаунт: ${nick}`,
+      `Загрузка библиотек...`,
+      "Подключение к серверам Mojang...",
+      "<span class='warning'>ВНИМАНИЕ: Обнаружен пиратский клиент!</span>",
+      "<span class='error'>CRITICAL ERROR: java.lang.OutOfMemoryError</span>",
+      "Попытка взлома ядра...",
+      "Успешно. Получен доступ к секретным файлам.",
+      "Загрузка скрытых модов...",
+      "Алмазы: 999999",
+      "<br><b class='warning'>Игра готова к запуску!</b>",
+      "<b>Нажмите на КРАСНУЮ кнопку вверху, чтобы зайти в мир.</b>"
+    ];
+    
+    let i = 0;
+    function printLine() {
+      if (i < logs.length) {
+        const p = document.createElement('p');
+        p.innerHTML = logs[i];
+        consoleBox.appendChild(p);
+        consoleBox.scrollTop = consoleBox.scrollHeight;
+        i++;
+        setTimeout(printLine, Math.random() * 600 + 200);
+      }
+    }
+    printLine();
+    
+    document.getElementById('red-btn').onclick = launchGame;
+  }
+
+  /* ===== ЛОГИКА 2D МАЙНКРАФТА ===== */
+  let canvas, ctx;
+  let W, H;
+  const TILE = 40;
+  const WORLD_WIDTH = 100;
+  const WORLD_HEIGHT = 60;
+  let world = [];
+  const player = { x: 0, y: 0, vx: 0, vy: 0, width: 30, height: 50, onGround: false, speed: 4, jumpPower: -9 };
+  const inventory = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  let selectedBlock = 1;
+  let currentTool = 'mine';
+  const keys = { left: false, right: false };
+  let jumpPressed = false;
+  let gameRunning = false;
+
+  function launchGame() {
+    document.querySelectorAll('.window').forEach(w => w.classList.remove('active'));
+    document.getElementById('game-container').style.display = 'block';
+    document.getElementById('pwa-install').style.display = 'none'; // Прячем кнопку установки в игре
+    initMinecraft();
+  }
+
+  function initMinecraft() {
+    canvas = document.getElementById('gameCanvas');
+    ctx = canvas.getContext('2d');
+    resizeGame();
+
+    world = [];
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+      world[y] = [];
+      for (let x = 0; x < WORLD_WIDTH; x++) {
+        const height = Math.floor(WORLD_HEIGHT / 2 + Math.sin(x / 5) * 5);
+        if (y > height + 2) world[y][x] = 3;
+        else if (y > height) world[y][x] = 1;
+        else if (y === height) world[y][x] = 2;
+        else world[y][x] = 0;
+      }
+    }
+
+    player.x = W / 2;
+    player.y = 100;
+    player.vx = 0; player.vy = 0;
+    keys.left = false; keys.right = false;
+    jumpPressed = false;
+    gameRunning = true;
+    requestAnimationFrame(gameLoop);
+  }
+
+  function resizeGame() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', () => { if(gameRunning) resizeGame(); });
+
+  function updatePhysics() {
+    player.vy += 0.5;
+    if (player.vy > 15) player.vy = 15;
+    player.vx = 0;
+    if (keys.left) player.vx = -player.speed;
+    if (keys.right) player.vx = player.speed;
+    player.x += player.vx;
+    checkCollisions('x');
+    if (jumpPressed && player.onGround) {
+      player.vy = player.jumpPower;
+      player.onGround = false;
+      jumpPressed = false;
+    }
+    player.y += player.vy;
+    checkCollisions('y');
+  }
+
+  function checkCollisions(axis) {
+    const leftTile = Math.floor(player.x / TILE);
+    const rightTile = Math.floor((player.x + player.width) / TILE);
+    const topTile = Math.floor(player.y / TILE);
+    const bottomTile = Math.floor((player.y + player.height) / TILE);
+    if (axis === 'x') {
+      if (player.vx > 0) {
+        for (let y = topTile; y <= bottomTile; y++) {
+          if (world[y] && world[y][rightTile] && world[y][rightTile] !== 0) player.x = rightTile * TILE - player.width;
+        }
+      } else if (player.vx < 0) {
+        for (let y = topTile; y <= bottomTile; y++) {
+          if (world[y] && world[y][leftTile] && world[y][leftTile] !== 0) player.x = (leftTile + 1) * TILE;
+        }
+      }
+    }
+    if (axis === 'y') {
+      player.onGround = false;
+      if (player.vy > 0) {
+        for (let x = leftTile; x <= rightTile; x++) {
+          if (world[bottomTile] && world[bottomTile][x] && world[bottomTile][x] !== 0) {
+            player.y = bottomTile * TILE - player.height;
+            player.vy = 0;
+            player.onGround = true;
+          }
+        }
+      } else if (player.vy < 0) {
+        for (let x = leftTile; x <= rightTile; x++) {
+          if (world[topTile] && world[topTile][x] && world[topTile][x] !== 0) {
+            player.y = (topTile + 1) * TILE;
+            player.vy = 0;
+          }
+        }
+      }
+    }
+  }
+
+  function drawGame() {
+    ctx.clearRect(0, 0, W, H);
+    const camX = player.x - W / 2;
+    const camY = player.y - H / 2;
+    ctx.save();
+    ctx.translate(-camX, -camY);
+
+    const startX = Math.max(0, Math.floor(camX / TILE));
+    const endX = Math.min(WORLD_WIDTH, Math.ceil((camX + W) / TILE));
+    const startY = Math.max(0, Math.floor(camY / TILE));
+    const endY = Math.min(WORLD_HEIGHT, Math.ceil((camY + H) / TILE));
+
+    for (let y = startY; y < endY; y++) {
+      for (let x = startX; x < endX; x++) {
+        const block = world[y][x];
+        if (block === 0) continue;
+        if (block === 1) ctx.fillStyle = '#8B5A2B';
+        if (block === 2) ctx.fillStyle = '#32CD32';
+        if (block === 3) ctx.fillStyle = '#808080';
+        if (block === 4) ctx.fillStyle = '#654321';
+        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+        ctx.strokeRect(x * TILE, y * TILE, TILE, TILE);
+      }
+    }
+    ctx.fillStyle = '#4169E1';
+    ctx.fillRect(player.x, player.y, player.width, player.height);
+    ctx.fillStyle = '#FFDAB9';
+    ctx.fillRect(player.x + 5, player.y + 5, 20, 15);
+    ctx.restore();
+  }
+
+  function gameLoop() {
+    if (!gameRunning) return;
+    updatePhysics();
+    drawGame();
+    requestAnimationFrame(gameLoop);
+  }
+
+  canvas.addEventListener('touchstart', handleInteraction);
+  canvas.addEventListener('mousedown', handleInteraction);
+
+  function handleInteraction(e) {
+    e.preventDefault();
+    let clientX, clientY;
+    if (e.touches) { clientX = e.touches[0].clientX; clientY = e.touches[0].clientY; } 
+    else { clientX = e.clientX; clientY = e.clientY; }
+    const camX = player.x - W / 2;
+    const camY = player.y - H / 2;
+    const worldX = Math.floor((clientX + camX) / TILE);
+    const worldY = Math.floor((clientY + camY) / TILE);
+    const pTileX = Math.floor((player.x + player.width/2) / TILE);
+    const pTileY = Math.floor((player.y + player.height/2) / TILE);
+    const dist = Math.hypot(worldX - pTileX, worldY - pTileY);
+    if (dist > 5) return;
+
+    if (currentTool === 'mine') {
+      const block = world[worldY][worldX];
+      if (block !== 0) {
+        world[worldY][worldX] = 0;
+        inventory[block]++;
+        updateInventoryUI();
+      }
+    } else if (currentTool === 'place') {
+      if (world[worldY][worldX] === 0 && inventory[selectedBlock] > 0) {
+        const intersectsPlayer = (
+          worldX * TILE < player.x + player.width && (worldX + 1) * TILE > player.x &&
+          worldY * TILE < player.y + player.height && (worldY + 1) * TILE > player.y
+        );
+        if (!intersectsPlayer) {
+          world[worldY][worldX] = selectedBlock;
+          inventory[selectedBlock]--;
+          updateInventoryUI();
+        }
+      }
+    }
+  }
+
+  document.querySelectorAll('.slot').forEach(slot => {
+    slot.addEventListener('click', () => {
+      document.querySelectorAll('.slot').forEach(s => s.classList.remove('active'));
+      slot.classList.add('active');
+      selectedBlock = parseInt(slot.dataset.block);
+      currentTool = 'place';
+      document.getElementById('btn-mine').style.background = 'rgba(255,255,255,0.7)';
+    });
+  });
+
+  document.getElementById('btn-mine').addEventListener('click', () => {
+    currentTool = 'mine';
+    document.getElementById('btn-mine').style.background = '#ffcc00';
+  });
+
+  function updateInventoryUI() {
+    for (let i = 1; i <= 4; i++) document.getElementById('cnt-' + i).innerText = inventory[i];
+  }
+
+  function bindButton(id, key) {
+    const btn = document.getElementById(id);
+    btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+    btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+    btn.addEventListener('mousedown', () => keys[key] = true);
+    btn.addEventListener('mouseup', () => keys[key] = false);
+    btn.addEventListener('mouseleave', () => keys[key] = false);
+  }
+
+  bindButton('btn-left', 'left');
+  bindButton('btn-right', 'right');
+  
+  const jumpBtn = document.getElementById('btn-jump');
+  jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); jumpPressed = true; });
+  jumpBtn.addEventListener('mousedown', () => jumpPressed = true);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') keys.left = true;
+    if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keys.right = true;
+    if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp' || e.key === ' ') jumpPressed = true;
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') keys.left = false;
+    if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keys.right = false;
+  });
+</script>
+</body>
+</html>
